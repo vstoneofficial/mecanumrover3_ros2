@@ -1,135 +1,107 @@
+#include <algorithm>
+#include <chrono>
+#include <functional>
+#include <memory>
+#include <mutex>
+
+#include "geometry_msgs/msg/twist.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/joy.hpp"
-#include "geometry_msgs/msg/twist.hpp"
 
 using std::placeholders::_1;
 
 class RoverGamepad : public rclcpp::Node
 {
 public:
-  RoverGamepad() : Node("rover_gamepad"), last_time_(this->now())
+  RoverGamepad()
+  : Node("rover_gamepad"), last_time_(this->now())
   {
-    // QoS settings
     rclcpp::QoS qos(rclcpp::KeepLast(10));
     qos.reliability(RMW_QOS_POLICY_RELIABILITY_RELIABLE);
     qos.durability(RMW_QOS_POLICY_DURABILITY_VOLATILE);
 
     joy_sub_ = this->create_subscription<sensor_msgs::msg::Joy>(
       "joy", qos, std::bind(&RoverGamepad::joy_callback, this, _1));
-
     twist_pub_ = this->create_publisher<geometry_msgs::msg::Twist>("rover_twist", qos);
-
-    // 100Hz timer
+    // 100 Hz
     timer_ = this->create_wall_timer(
-      std::chrono::milliseconds(10),
-      std::bind(&RoverGamepad::timer_callback, this));
+      std::chrono::milliseconds(10), std::bind(&RoverGamepad::timer_callback, this));
 
     RCLCPP_INFO(this->get_logger(), "Rover Gamepad node started (Mecanum)");
   }
 
 private:
+  // Axis and button numbers reported by joy_node
+  static constexpr size_t AXIS_LEFT_X = 0;
+  static constexpr size_t AXIS_LEFT_Y = 1;
+  static constexpr size_t AXIS_RIGHT_X = 3;
+  static constexpr size_t AXIS_RIGHT_Y = 4;
+  static constexpr size_t AXIS_DPAD_X = 6;
+  static constexpr size_t AXIS_DPAD_Y = 7;
+  static constexpr size_t AXIS_COUNT = 8;
+
+  static constexpr size_t BTN_CROSS = 0;
+  static constexpr size_t BTN_CIRCLE = 1;
+  static constexpr size_t BTN_TRIANGLE = 2;
+  static constexpr size_t BTN_SQUARE = 3;
+  static constexpr size_t BTN_L1 = 4;
+  static constexpr size_t BTN_R1 = 5;
+  static constexpr size_t BTN_L2 = 6;
+  static constexpr size_t BTN_R2 = 7;
+  static constexpr size_t BUTTON_COUNT = 8;
+
   void joy_callback(const sensor_msgs::msg::Joy::SharedPtr msg)
   {
+    if (msg->axes.size() < AXIS_COUNT || msg->buttons.size() < BUTTON_COUNT) {
+      // The timeout in timer_callback() stops the rover.
+      RCLCPP_WARN_THROTTLE(
+        this->get_logger(), *this->get_clock(), 5000,
+        "Unsupported gamepad: %zu axes, %zu buttons", msg->axes.size(), msg->buttons.size());
+      return;
+    }
+
+    const auto & axes = msg->axes;
+    const auto & buttons = msg->buttons;
+    geometry_msgs::msg::Twist cmd;
+
+    // Symbol buttons: forward/backward [m/s] and rotation [rad/s]
+    if (buttons[BTN_TRIANGLE]) {cmd.linear.x += 0.1;}
+    if (buttons[BTN_CROSS]) {cmd.linear.x -= 0.1;}
+    if (buttons[BTN_SQUARE]) {cmd.angular.z += 0.5;}
+    if (buttons[BTN_CIRCLE]) {cmd.angular.z -= 0.5;}
+
+    // D-pad: forward/backward and sideways [m/s]
+    if (axes[AXIS_DPAD_Y] > 0.5) {cmd.linear.x += 0.3;}
+    if (axes[AXIS_DPAD_Y] < -0.5) {cmd.linear.x -= 0.3;}
+    if (axes[AXIS_DPAD_X] > 0.5) {cmd.linear.y += 0.3;}
+    if (axes[AXIS_DPAD_X] < -0.5) {cmd.linear.y -= 0.3;}
+
+    // Sticks work only while L1, R1, L2 or R2 is pressed; the button selects the speed.
+    // Left stick: forward/backward and sideways. Right stick: forward/backward and rotation.
+    double linear_scale = 0.0;  // [m/s] forward/backward and sideways
+    double angular_scale = 0.0;  // [rad/s]
+    if (buttons[BTN_R1]) {linear_scale = 0.5; angular_scale = 1.04;}
+    if (buttons[BTN_L1]) {linear_scale = 0.8; angular_scale = 1.57;}
+    if (buttons[BTN_R2]) {linear_scale = 1.0; angular_scale = 2.10;}
+    if (buttons[BTN_L2]) {linear_scale = 1.5; angular_scale = 2.50;}
+
+    const double forward = std::clamp<double>(axes[AXIS_LEFT_Y] + axes[AXIS_RIGHT_Y], -1.0, 1.0);
+    cmd.linear.x += forward * linear_scale;
+    cmd.linear.y += axes[AXIS_LEFT_X] * linear_scale;
+    cmd.angular.z += axes[AXIS_RIGHT_X] * angular_scale;
+
     std::lock_guard<std::mutex> lock(mutex_);
     last_time_ = this->now();
-
-    current_cmd_ = geometry_msgs::msg::Twist();
-
-    // -------------------------------
-    // Axis definitions
-    // -------------------------------
-    const int AXIS_LEFT_X  = 0;   // left stick horizontal
-    const int AXIS_LEFT_Y  = 1;   // left stick vertical
-    const int AXIS_RIGHT_X = 3;   // right stick horizontal
-    const int AXIS_RIGHT_Y = 4;   // right stick vertical
-
-    const int AXIS_DPAD_X = 6;
-    const int AXIS_DPAD_Y = 7;
-
-    const int BTN_SQUARE   = 3;
-    const int BTN_CROSS    = 0;
-    const int BTN_CIRCLE   = 1;
-    const int BTN_TRIANGLE = 2;
-
-    const int BTN_L1 = 4;
-    const int BTN_R1 = 5;
-    const int BTN_L2 = 6;
-    const int BTN_R2 = 7;
-
-    // -------------------------------
-    // Base speeds (from ESP32)
-    // -------------------------------
-    double XS_MICRO = 0.1;  // 100
-    double XS_SLOW  = 0.3;  // 300
-    double ZS_MICRO = 0.5;  // 500
-
-    // Stick scale (speed mode)
-    double stick_lin_scale  = 1.0;
-    double stick_rot_scale  = 1.0;
-
-    // Shoulder-button speed modes
-    if (msg->buttons[BTN_R1]) { stick_lin_scale = 0.5; stick_rot_scale = 1.04; }
-    if (msg->buttons[BTN_L1]) { stick_lin_scale = 0.8; stick_rot_scale = 1.57; }
-    if (msg->buttons[BTN_R2]) { stick_lin_scale = 1.0; stick_rot_scale = 2.10; }
-    if (msg->buttons[BTN_L2]) { stick_lin_scale = 1.5; stick_rot_scale = 2.50; }
-
-    // -------------------------------
-    // Symbol buttons
-    // -------------------------------
-    if (msg->buttons[BTN_TRIANGLE]) current_cmd_.linear.x += XS_MICRO;
-    if (msg->buttons[BTN_CROSS])    current_cmd_.linear.x -= XS_MICRO;
-    if (msg->buttons[BTN_SQUARE])   current_cmd_.angular.z += ZS_MICRO;
-    if (msg->buttons[BTN_CIRCLE])   current_cmd_.angular.z -= ZS_MICRO;
-
-    // -------------------------------
-    // D-pad movement
-    // -------------------------------
-    if (msg->axes[AXIS_DPAD_Y] > 0.5)  current_cmd_.linear.x += XS_SLOW;
-    if (msg->axes[AXIS_DPAD_Y] < -0.5) current_cmd_.linear.x -= XS_SLOW;
-
-    // left/right d-pad does NOT strafe (linear.y=0)
-    if (msg->axes[AXIS_DPAD_X] < -0.5) current_cmd_.linear.y -= ZS_MICRO;
-    if (msg->axes[AXIS_DPAD_X] > 0.5)  current_cmd_.linear.y += ZS_MICRO;
-
-    // -------------------------------
-    // Analog sticks (FACT: both sticks behave identically)
-    //
-    //   Up/Down  → forward/backward (linear.x)
-    //   Left/Right → rotation (angular.z)
-    //
-    //   active ONLY if L1/L2/R1/R2 pressed
-    // -------------------------------
-
-    bool stick_enabled =
-      msg->buttons[BTN_L1] || msg->buttons[BTN_L2] ||
-      msg->buttons[BTN_R1] || msg->buttons[BTN_R2];
-
-    if (stick_enabled)
-    {
-      double left_forward  =  msg->axes[AXIS_LEFT_Y]  * stick_lin_scale;
-      double left_strafe   =  msg->axes[AXIS_LEFT_X]  * stick_rot_scale;
-
-      double right_forward =  msg->axes[AXIS_RIGHT_Y] * stick_lin_scale;
-      double right_rotate  =  msg->axes[AXIS_RIGHT_X] * stick_rot_scale;
-
-      // Combine
-      current_cmd_.linear.x  += left_forward + right_forward;
-      current_cmd_.linear.y  += left_strafe;
-      current_cmd_.angular.z += right_rotate;
-    }
+    current_cmd_ = cmd;
   }
 
   void timer_callback()
   {
     std::lock_guard<std::mutex> lock(mutex_);
-
-    // Safety stop after 1 sec timeout
-    rclcpp::Time now = this->now();
-    if ((now - last_time_).seconds() > 1.0) {
-      current_cmd_.linear.x = 0.0;
-      current_cmd_.angular.z = 0.0;
+    // Stop every axis, including sideways motion, when input has been lost for 1 second.
+    if ((this->now() - last_time_).seconds() > 1.0) {
+      current_cmd_ = geometry_msgs::msg::Twist();
     }
-
     twist_pub_->publish(current_cmd_);
   }
 
@@ -141,12 +113,10 @@ private:
   std::mutex mutex_;
 };
 
-int main(int argc, char *argv[])
+int main(int argc, char * argv[])
 {
   rclcpp::init(argc, argv);
-  auto node = std::make_shared<RoverGamepad>();
-  rclcpp::spin(node);
+  rclcpp::spin(std::make_shared<RoverGamepad>());
   rclcpp::shutdown();
   return 0;
 }
-
