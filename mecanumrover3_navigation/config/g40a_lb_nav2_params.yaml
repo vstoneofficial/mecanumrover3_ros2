@@ -169,8 +169,8 @@ controller_server:
       trans_stopped_velocity: 0.25
       short_circuit_trajectory_evaluation: True
       stateful: True
-      critics: ["RotateToGoal", "Oscillation", "BaseObstacle", "GoalAlign", "PathAlign", "PathDist", "GoalDist"] # Holonomic
-      BaseObstacle.scale: 0.02
+      critics: ["RotateToGoal", "Oscillation", "ObstacleFootprint", "GoalAlign", "PathAlign", "PathDist", "GoalDist"] # Holonomic
+      ObstacleFootprint.scale: 0.02  # Checks the whole footprint, not only the center
       PathAlign.scale: 48.0
       PathAlign.forward_point_distance: 0.1
       GoalAlign.scale: 32.0
