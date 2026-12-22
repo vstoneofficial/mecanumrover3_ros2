@@ -1,13 +1,11 @@
 from ament_index_python.packages import get_package_share_path
-from launch_ros.substitutions import FindPackageShare
-
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import PathJoinSubstitution
 from launch_ros.actions import Node
+from launch_ros.substitutions import FindPackageShare
 
-
-from launch.launch_description_sources import PythonLaunchDescriptionSource
 
 def generate_launch_description():
     rviz_config_path = get_package_share_path('mecanumrover3_bringup') / 'rviz/laser.rviz'
@@ -35,7 +33,7 @@ def generate_launch_description():
                 ])
             ]),
         )
-    
+
     pub_odom_node = Node(
         package='mecanumrover3_bringup',
         executable='pub_odom',

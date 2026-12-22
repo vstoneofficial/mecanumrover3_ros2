@@ -1,52 +1,48 @@
-from ament_index_python.packages import get_package_share_path
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
-from launch_ros.substitutions import FindPackageShare
+import os
+
+from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.substitutions import PathJoinSubstitution, LaunchConfiguration
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 
 def generate_launch_description():
-    rviz_config_path = get_package_share_path('mecanumrover3_navigation') / 'rviz/slam.rviz'
-
-    use_sim_time = LaunchConfiguration('use_sim_time', default='false')
-
-    rviz_arg = DeclareLaunchArgument(
-        name='rvizconfig',
-        default_value=str(rviz_config_path),
-        description='Absolute path to rviz config file')
-
-    sim_time_arg = DeclareLaunchArgument(
-        'use_sim_time',
-        default_value='false',
-        description='Use simulation (Gazebo) clock if true')
-
-    rviz_node = Node(
-        package='rviz2',
-        executable='rviz2',
-        name='rviz2',
-        output='screen',
-        arguments=['-d', LaunchConfiguration('rvizconfig')],
-        parameters=[{'use_sim_time': use_sim_time}],
-    )
-
-    launch_slam = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource([
-            PathJoinSubstitution([
-                FindPackageShare('mecanumrover3_navigation'),
-                'launch',
-                'online_async_launch.py'
-            ])
-        ]),
-        launch_arguments={
-            'use_sim_time': use_sim_time,
-        }.items()
-    )
-
+    share = get_package_share_directory('mecanumrover3_navigation')
     return LaunchDescription([
-        rviz_arg,
-        sim_time_arg,
-        rviz_node,
-        launch_slam,
+        DeclareLaunchArgument(
+            'rover', default_value='mecanum3', description='Rover type: mecanum3, g120a',
+        ),
+        DeclareLaunchArgument(
+            'rvizconfig', default_value=os.path.join(share, 'rviz', 'slam.rviz'),
+        ),
+        DeclareLaunchArgument('use_rviz', default_value='true'),
+        DeclareLaunchArgument('autostart', default_value='true'),
+        DeclareLaunchArgument(
+            'use_lifecycle_manager', default_value='false',
+            description='External manager owns transitions; disables launch autostart.',
+        ),
+        DeclareLaunchArgument('use_sim_time', default_value='false'),
+        DeclareLaunchArgument(
+            'slam_params_file',
+            default_value=os.path.join(share, 'config', 'mapper_params_online_async.yaml'),
+        ),
+        Node(
+            condition=IfCondition(LaunchConfiguration('use_rviz')),
+            package='rviz2', executable='rviz2', name='rviz2', output='screen',
+            parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}],
+            arguments=['-d', LaunchConfiguration('rvizconfig')],
+        ),
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(os.path.join(
+                share, 'launch', 'internal', 'slam_async.launch.py',
+            )),
+            launch_arguments={
+                name: LaunchConfiguration(name) for name in (
+                    'autostart', 'use_lifecycle_manager', 'use_sim_time', 'slam_params_file',
+                )
+            }.items(),
+        ),
     ])

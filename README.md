@@ -1,387 +1,242 @@
-# メカナムローバーVer.3.0 ROS2パッケージ
+# メカナムローバー ROS 2 Jazzyパッケージ
 
 <p align="center">
   <img src="./images/mecanum3.png" width="600" />
 </p>
 
-ヴイストン株式会社より発売されている全方向移動台車「[メカナムローバーVer.3.0](https://www.vstone.co.jp/products/wheelrobot/ver.3.0_mecanum.html)」をROS 2で制御するためのパッケージです。別途Linux搭載のPC及びロボット実機が必要になります。
+メカナムローバーVer.3.0とメカナムローバーG120AをROS 2で利用するためのパッケージです。
+実機との通信、オドメトリーの出力、RVizでのモデル表示、遠隔操作、
+SLAMによる地図作成、Nav2によるナビゲーションに対応します。前後・左右の移動と旋回を組み合わせて走行できます。
+製品の接続・設定・ファームウェアの書き込みは、ご購入時に提供する取扱説明書を参照してください。
 
-## 概要
+## 対応環境
 
-このパッケージは、メカナムローバーVer.3.0台車ロボット用のROS 2パッケージを提供します。  
-実機制御、SLAM、Navigation2、Gazeboシミュレーションに必要な launch ファイルと設定ファイルを含みます。
+| 項目 | 対応内容 |
+| --- | --- |
+| OS / ROS | Ubuntu 24.04 / ROS 2 Jazzy |
+| ロボット | メカナムローバーVer.3.0（`mecanum3`）、メカナムローバーG120A（`g120a`） |
+| ファームウェア | 両機種とも30.8.0以上のROS 2 Jazzy用 |
+| 通信 | micro-ROS Agent経由のUSBシリアル or Wi-Fi接続 |
 
-## 必要機器 & 開発環境
+ROS 2 Humbleで使用する場合は、[humbleブランチ](https://github.com/vstoneofficial/mecanumrover3_ros2/tree/humble)を参照してください。
 
-- メカナムローバーVer.3.0
-  - 製品ページ: [https://www.vstone.co.jp/products/wheelrobot/ver.3.0_mecanum.html](https://www.vstone.co.jp/products/wheelrobot/ver.3.0_mecanum.html)
-  - 販売ページ: [https://www.vstone.co.jp/robotshop/index.php?main_page=product_info&products_id=5345](https://www.vstone.co.jp/robotshop/index.php?main_page=product_info&products_id=5345)
-- Ubuntu Linux - Jammy Jellyfish (22.04)
-- ROS 2 Humble Hawksbill
+## 環境セットアップ
 
-## ファイルの構成
+PCの環境構築、ROS 2・依存パッケージの導入、本パッケージの取得・ビルドについては、
+製品の取扱説明書を参照してください。
+取扱説明書に従ってセットアップを完了してから、以下の使用手順を実行してください。
 
-```text
-ros2_ws/src
-├ mecanumrover3_ros2
-│  ├ mecanumrover3
-│  ├ mecanumrover3_bringup
-│  ├ mecanumrover3_navigation
-│  ├ mecanumrover3_gazebo
-│  └ mecanumrover_description
-├ slam_gmapping
-├ vs_rover_options_description
-└ ydlidar_ros2_driver
-```
+## 実機の基本起動
 
-## パッケージ構成
+取扱説明書に従ってロボットとPCを接続し、各コマンドを別のターミナルで実行します。
+シリアルポート名は実際の接続先に合わせてください。
 
-- `mecanumrover3`: メカナムローバーVer.3.0のメタパッケージです。
-- `mecanumrover3_bringup`: 実機起動や遠隔操作に関する launch を提供します。
-- `mecanumrover3_navigation`: SLAM と Navigation2 に関する launch と設定を提供します。
-- `mecanumrover_description`: URDF と Gazebo 用のロボットモデルを提供します。
-- `mecanumrover3_gazebo`: Gazebo 起動用の launch を提供します。
-
-## インストール方法
-
-このパッケージをインストールするには、以下の手順に従ってください。
-
-[こちら](https://docs.ros.org/en/humble/Installation.html)の手順に従って、ROS 2 Humbleをインストールしてください。
-
-1. [micro-ROS](https://micro.ros.org/) Agent のセットアップ: *(実機を動かす場合のみ必要)*
-
-   ```bash
-   mkdir -p ~/uros_ws/src
-   cd ~/uros_ws/src
-   git clone -b $ROS_DISTRO https://github.com/micro-ROS/micro_ros_setup.git
-   cd ~/uros_ws
-   rosdep update && rosdep install --from-paths src --ignore-src -y
-   colcon build
-   source install/local_setup.bash
-
-   ros2 run micro_ros_setup create_agent_ws.sh
-   ros2 run micro_ros_setup build_agent.sh
-   source install/local_setup.bash
-   ```
-
-2. このリポジトリをワークスペースにクローンしてください。
-
-   ```bash
-   source /opt/ros/humble/setup.bash
-   mkdir -p "$HOME/ros2_ws/src"
-   cd "$HOME/ros2_ws/src"
-   git clone https://github.com/vstoneofficial/mecanumrover3_ros2.git --recurse-submodules
-   git clone https://github.com/vstoneofficial/vs_rover_options_description.git
-   sudo apt update
-   sudo xargs -a mecanumrover3_ros2/packages.txt apt install -y
-   rosdep update
-   rosdep install -r --from-paths . --ignore-src --rosdistro humble -y
-   ```
-
-3. ワークスペースをビルドします。
-
-   ```bash
-   cd "$HOME/ros2_ws"
-   colcon build --symlink-install
-   ```
-
-4. ワークスペースをオーバーレイします。
-
-   ```bash
-   source "$HOME/ros2_ws/install/local_setup.bash"
-   ```
-
-5. シェル起動時にワークスペースがオーバーレイされるように設定します。
-
-   ```bash
-   echo "source \$HOME/uros_ws/install/local_setup.bash" >> ~/.bashrc
-   echo "source \$HOME/ros2_ws/install/local_setup.bash" >> ~/.bashrc
-   ```
-
-## 使用方法
-
-このパッケージには、以下の主要な機能が含まれています。詳細は各ファイルを確認してください。
-
-### URDFモデルの表示
-
-以下のコマンドを実行して、メカナムローバーのURDFモデルを表示します。`rover:=` の部分は使用しているロボットに合わせて変更してください。対応モデルは `mecanum3` / `g120a` / `g40a_lb` です。
+micro-ROS Agentを起動します。
 
 ```bash
-ros2 launch mecanumrover_description display.launch.py rover:=mecanum3
+source ~/microros_ws/install/local_setup.bash
+ros2 run micro_ros_agent micro_ros_agent serial \
+  --dev /dev/ttyUSB0 --baudrate 921600 -v4
 ```
 
-### メカナムローバー（実機）との通信
-
-ROS 2 と Micro-ROS を統合するためのエージェントノードを起動します。
-
-#### 有線シリアル接続の場合
-
-```bash
-ros2 run micro_ros_agent micro_ros_agent serial --dev /dev/ttyUSB0 --baudrate 921600 -v4
-```
-
-#### Wi-Fi 接続の場合
+Wi-Fiで接続する場合は、次のコマンドを使用します。
 
 ```bash
 ros2 run micro_ros_agent micro_ros_agent udp4 --port 8888
 ```
 
-### ROS 2トピックとメッセージ
-
-本パッケージで使用している主な ROS 2 トピックとメッセージは以下の通りです。
-
-```text
-/rover_twist
-  役割: ROS 2 側からロボットへ送る速度指令トピックです。
-
-/rover_odo
-  役割: マイコン側から ROS 2 側へ送信されるロボットの自己運動情報です。
-  線速度・角速度が含まれます。
-
-/rover_sensor
-  役割: マイコン側から ROS 2 側へ送信されるセンサ情報です。
-  配列要素:
-    - data[0]: デジタル入力の値
-    - data[1]: バッテリー電圧値
-```
-
-### odometryをpublish
-
-`nav_robot.launch.py` を起動すると、pub_odom と RViz 上の可視化に必要なノードが起動します。
+モデル表示とオドメトリーの出力を開始します。
 
 ```bash
-ros2 launch mecanumrover3_bringup nav_robot.launch.py rover:=mecanum3
+source ~/ros2_ws/install/local_setup.bash
+ros2 launch mecanumrover3_bringup robot.launch.py
 ```
 
-### 台車ロボットをROS 2経由で遠隔操作
-
-#### キーボードで操作
-
-キーボードを使用してロボットを操作するためのノードを起動します。
+`rover`の既定値は`mecanum3`です。G120Aを使用する場合は次のように指定します。
 
 ```bash
-ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args --remap cmd_vel:=rover_twist
+ros2 launch mecanumrover3_bringup robot.launch.py rover:=g120a
 ```
 
-#### マウスで操作
-
-マウスを使用してロボットを操作するためのノードを起動します。
+通信が成立すると`odom`と`odom → base_footprint`のTFを出力し、
+RVizでモデルの位置・向きに反映します。出力は別のターミナルで確認できます。
 
 ```bash
+source ~/ros2_ws/install/local_setup.bash
+ros2 topic echo /odom
+```
+
+トピックが表示されない場合は、PCの`ROS_DOMAIN_ID`とファームウェアのドメインID（既定値は0）が
+一致していることを確認してください。
+
+## トピック
+
+| トピック | 型 | 向き | 内容 |
+| --- | --- | --- | --- |
+| `rover_twist` | `geometry_msgs/Twist` | PC → ロボット | 速度指令。`linear.x`（前後）、`linear.y`（左右）、`angular.z`（旋回） |
+| `rover_twist_stamped` | `geometry_msgs/TwistStamped` | ロボット → PC | 測定した速度 |
+| `rover_pos_stamped` | `geometry_msgs/PoseStamped` | ロボット → PC | 積算した位置・向き |
+| `rover_encoder_stamped` | `vs_rdrover_interfaces/EncoderStamped` | ロボット → PC | エンコーダー値（左前、右前、左後、右後） |
+| `rover_sensor` | `std_msgs/Int16MultiArray` | ロボット → PC | デジタル入力、電源電圧 [mV] |
+| `odom` | `nav_msgs/Odometry` | PC内 | `pub_odom`が出力するオドメトリー |
+
+ロボットが送信するトピックのQoSはBest Effort、送信周期は25 Hzです。
+Humble版で使用していた`rover_odo`は使用しません。
+
+## 遠隔操作
+
+周囲の安全を確認してから操作してください。
+次のノードはいずれも`rover_twist`へ速度指令を送信します。同時に複数を起動しないでください。
+
+### キーボード
+
+```bash
+source ~/ros2_ws/install/local_setup.bash
+ros2 run teleop_twist_keyboard teleop_twist_keyboard \
+  --ros-args -r cmd_vel:=rover_twist -p stamped:=false
+```
+
+Shiftキーを押しながら操作すると左右に移動します。操作キーは端末に表示される案内を参照してください。
+
+### マウス
+
+```bash
+source ~/ros2_ws/install/local_setup.bash
 ros2 launch mecanumrover3_bringup mouse_teleop.launch.py
 ```
 
-### URDFモデルのオプション有効化方法
-
-`mecanumrover_description/urdf/mecanum3.xacro` に定義されている各種オプションは、コメントの切り替えによって有効／無効を設定できます。ここでは、LRF TG30 オプションを例に設定手順を説明します。
-
-1. オプションを有効化します。
-
-   ```xml
-   <!-- OPTION: LRF TG30 -->
-   <xacro:include filename="$(find vs_rover_options_description)/urdf/lrf/tg30_mecanum3.xacro" />
-   ```
-
-2. オプションを無効化します。
-
-   ```xml
-   <!-- OPTION: LRF TG30 -->
-   <!-- <xacro:include filename="$(find vs_rover_options_description)/urdf/lrf/tg30_mecanum3.xacro" /> -->
-   ```
-
-3. 反映を確認します。
-
-   設定を保存後、以下のコマンドでURDFモデルを確認できます。
-
-   ```bash
-   ros2 launch mecanumrover_description display.launch.py rover:=mecanum3
-   ```
-
-### SLAM
-
-#### SLAM ToolboxでSLAM
-
-SLAM Toolbox は ROS 2 の Navigation2 と一緒に使える標準的なパッケージです。現在も活発に更新されており、広い範囲での地図作成やループ修正にも対応しています。実際にロボットを動かす場面ではこのパッケージの利用を推奨します。
-
-1. SLAM Toolbox をインストールします。
-
-   ```bash
-   sudo apt install ros-humble-slam-toolbox
-   ```
-
-2. 実機で SLAM する場合は、まずロボットとの通信と odom publish を起動します。
-
-   ```bash
-   ros2 launch mecanumrover3_bringup nav_robot.launch.py rover:=mecanum3
-   ```
-
-3. 新しいターミナルで SLAM を開始します。
-
-   ```bash
-   ros2 launch mecanumrover3_navigation slam.launch.py
-   ```
-
-4. 付属の VS-C3 無線コントローラ、または ROS 2 の teleop で動かして mapping します。
-
-- Gazebo で SLAM する場合は、`gazebo_slam.launch.py` を使用します。
+### PCに接続したゲームパッド
 
 ```bash
-ros2 launch mecanumrover3_gazebo gazebo_slam.launch.py rover:=mecanum3 wall:=Wall.stl
+source ~/ros2_ws/install/local_setup.bash
+ros2 launch mecanumrover3_bringup rover_gamepad.launch.py
 ```
 
-- `mecanumrover3_navigation` パッケージの [`config`](./mecanumrover3_navigation/config/) フォルダに、SLAM Toolbox 用のパラメータがあります。
-- Gazebo 系 launch では `use_sim_time=true` を使い、実機では `use_sim_time=false` を使います。
+| 操作 | 動作 |
+| --- | --- |
+| 十字キー 上下 / 左右 | 前後に移動（0.3 m/s） / 左右に移動（0.3 m/s） |
+| △ / × | 前進 / 後退（0.1 m/s） |
+| □ / ○ | 左旋回 / 右旋回（0.5 rad/s） |
+| L1・R1・L2・R2のいずれか + 左スティック | 前後・左右に移動 |
+| L1・R1・L2・R2のいずれか + 右スティック | 前後に移動・旋回 |
 
-#### SLAM gmappingでSLAM
+スティックの最高速度は、押すボタンで変わります。
 
-`gmapping` は ROS 1 時代から広く使われてきた SLAM の手法です。ROS 2 版も存在しますが、公式での開発はすでに終了しており、有志による移植パッケージが提供されています。学習や体験目的で、まずは地図作成の流れを試したい場合に使えます。
+| ボタン | 前後・左右 [m/s] | 旋回 [rad/s] |
+| --- | --- | --- |
+| R1 | 0.5 | 1.04 |
+| L1 | 0.8 | 1.57 |
+| R2 | 1.0 | 2.10 |
+| L2 | 1.5 | 2.50 |
 
-1. [SLAM gmapping](https://github.com/Project-MANAS/slam_gmapping) を `src` フォルダにクローンしてビルドします。
+ゲームパッドの種類によってボタン・軸の番号が異なる場合があります。初めて使用するときは、
+車輪を浮かせた状態で動作を確認してください。
+このノードは操作していない間も停止指令を送信します。Nav2を使用するときは終了してください。
+
+## SLAM
+
+本パッケージのSLAM機能はSLAM Toolboxを使用します。
+`slam.launch.py`は非同期モード、`slam_sync.launch.py`は同期モードを起動します。
+以下はLRFオプションTG30を使用する例です。各コマンドは別のターミナルで実行してください。
+
+### TG30の準備
+
+取扱説明書に従い、YDLidar SDK、LiDARドライバー、SLAM Toolboxのセットアップを完了してください。
+LiDARの取り付け位置・向きは、[モデルのREADME](https://github.com/vstoneofficial/mecanumrover_description/tree/jazzy)を参照して、
+使用する機種のTG30オプションを有効にしてください。
+
+[TG30.yaml](./mecanumrover3_bringup/params/TG30.yaml)のポートの既定値は`/dev/ttyUSB0`です。
+micro-ROS Agentが同じポートを使用している場合は、以下の例のように`lidar_port`でTG30のポートを指定してください。
+
+### 地図を作成する
+
+1. 「実機の基本起動」の手順でmicro-ROS Agentを起動します。
+   `robot.launch.py`が起動している場合は、その端末でCtrl+Cを押して終了します。
+
+2. モデル表示、オドメトリー出力、LiDARをまとめて起動します。G120Aでは`rover:=g120a`を指定します。
 
    ```bash
-   git clone https://github.com/Project-MANAS/slam_gmapping.git
+   source ~/ros2_ws/install/local_setup.bash
+   ros2 launch mecanumrover3_bringup nav_robot.launch.py \
+     rover:=mecanum3 lidar_port:=/dev/ttyUSB1
    ```
 
-2. 実機で gmapping を使う場合は、まずロボットとの通信と odom publish を起動します。
+3. 新しいターミナルでSLAMを起動します。
 
    ```bash
-   ros2 launch mecanumrover3_bringup nav_robot.launch.py rover:=mecanum3
+   source ~/ros2_ws/install/local_setup.bash
+   ros2 launch mecanumrover3_navigation slam.launch.py use_sim_time:=false
    ```
 
-3. 新しいターミナルで gmapping を開始します。
+4. 付属のVS-C3無線コントローラ、または「遠隔操作」の手順でロボットを動かし、
+   RVizで周囲の形状が地図に反映されることを確認しながら走行します。
 
-   ```bash
-   ros2 launch mecanumrover3_navigation gmapping.launch.py
-   ```
+SLAMの設定は[mapper_params_online_async.yaml](./mecanumrover3_navigation/config/mapper_params_online_async.yaml)にあります。
+設定を別ファイルで管理する場合は、SLAMの起動コマンドに
+`slam_params_file:=/absolute/path/to/slam_params.yaml`を追加します。
 
-4. 付属の VS-C3 無線コントローラ、または ROS 2 の teleop で動かして mapping します。
+### 作成した地図を保存する
 
-- `slam_gmapping` のパラメータは、`slam_gmapping.cpp` にあります。
-
-### 作成した地図の保存方法
-
-下記のコマンドで地図を `mecanumrover3_ros2/mecanumrover3_navigation/maps/` フォルダ内に保存します。
+SLAMが起動している間に、別のターミナルで地図を保存します。
 
 ```bash
-cd "$HOME/ros2_ws/src/mecanumrover3_ros2"
-ros2 run nav2_map_server map_saver_cli -f mecanumrover3_navigation/maps/YOUR_MAP_NAME
+source ~/ros2_ws/install/local_setup.bash
+ros2 run nav2_map_server map_saver_cli \
+  -f ~/ros2_ws/src/mecanumrover3_ros2/mecanumrover3_navigation/maps/my_map
 ```
 
-## Navigation2を使用したナビゲーション
+保存に成功すると、`my_map.yaml`と`my_map.pgm`が作成されます。
+地図を移動・コピーする場合は、この2ファイルを同じフォルダーに置いてください。
+保存後にNav2へ切り替える場合は、ロボットを停止させ、SLAMと遠隔操作の端末をCtrl+Cで終了します。
 
-### Nav2パッケージをインストールする
+## Nav2を使用したナビゲーション
+
+micro-ROS Agentと`nav_robot.launch.py`を起動した状態で、新しいターミナルからNav2を起動します。
+`map:=`には地図YAMLのフルパスを指定します。省略すると付属のサンプル地図を使用します。
 
 ```bash
-sudo apt install ros-humble-navigation2
-sudo apt install ros-humble-nav2-bringup
-sudo apt install ros-humble-nav2-rviz-plugins
+source ~/ros2_ws/install/local_setup.bash
+ros2 launch mecanumrover3_navigation navigation.launch.py \
+  rover:=mecanum3 \
+  map:=$HOME/ros2_ws/src/mecanumrover3_ros2/mecanumrover3_navigation/maps/my_map.yaml \
+  use_sim_time:=false
 ```
 
-### Nav2でナビゲーションする
+G120Aでは`rover:=g120a`に変更します。
 
-地図ファイルは `map:=` 引数で指定してください。launch ファイルの編集は不要です。`map:=` には YAML のフルパスを指定します。
+1. ツールバーの「2D Pose Estimate」を選択し、地図上でロボットの現在位置から向きの方向へドラッグします。
+   LiDARの計測点が地図の壁などに重なることを確認してください。
+2. 「Navigation 2」パネルでNav2の起動状態を確認し、
+   ツールバーの「Nav2 Goal」で目標位置と到着時の向きをドラッグして指定します。
+3. 移動を取り消す場合は「Navigation 2」パネルの「Cancel」を使用します。
 
-1. 実機でナビゲーションする場合は、まずロボットとの通信と odom publish を起動します。
+Nav2を使用するときは、遠隔操作など`rover_twist`へ別の速度指令を送信するノードを終了しておいてください。
 
-   ```bash
-   ros2 launch mecanumrover3_bringup nav_robot.launch.py rover:=mecanum3
-   ```
+### 設定を調整する
 
-2. 新しいターミナルでナビゲーションを開始します。
+| 機種 | 設定ファイル | 図面上の外形（全長 × 全幅） |
+| --- | --- | --- |
+| メカナムローバーVer.3.0 | [mecanum3_nav2_params.yaml](./mecanumrover3_navigation/config/mecanum3_nav2_params.yaml) | 392 × 322.8 mm |
+| メカナムローバーG120A | [g120a_nav2_params.yaml](./mecanumrover3_navigation/config/g120a_nav2_params.yaml) | 603 × 446 mm |
 
-   ```bash
-   cd "$HOME/ros2_ws/src/mecanumrover3_ros2"
-   ros2 launch mecanumrover3_navigation navigation.launch.py rover:=mecanum3 map:=mecanumrover3_navigation/maps/YOUR_MAP_NAME.yaml
-   ```
+バンパーなど、外形より大きい装備を付ける場合は、`local_costmap`と`global_costmap`の`footprint`を両方とも広げてください。
+`inflation_radius`は、車体の中心から`footprint`の角までの距離以上にします。速度・加速度や障害物検出の設定も使用環境に合わせて調整してください。
+別の設定ファイルを使用する場合は、`params_file:=/absolute/path/to/nav2_params.yaml`を追加します。
 
-- `mecanumrover3_navigation` パッケージの [`config`](./mecanumrover3_navigation/config/) フォルダに、Navigation2 用のパラメータがあります。
-- rover ごとにパラメータファイルが分かれています。使用しているロボットに合わせて調整してください。
+## シミュレーション
 
-### Gazebo
+Gazebo Harmonicでのシミュレーションは、モデルのパッケージ`mecanumrover_description`が提供しています。
+手順は[モデルのREADME](https://github.com/vstoneofficial/mecanumrover_description/tree/jazzy)を参照してください。
 
-#### gazeboシミュレーションの準備
+## パッケージ
 
-- 初回の Gazebo 起動前に環境変数を読み込みます。
-
-  ```bash
-  GAZEBO_SETUP_PATH=<gazebo_setup.sh path>
-  source "$GAZEBO_SETUP_PATH"
-  ```
-
-- シェル起動時にも反映されるようにします。
-
-  ```bash
-  echo "source \$GAZEBO_SETUP_PATH" >> "$HOME/.bashrc"
-  ```
-
-#### gazeboでシミュレーションする
-
-Gazebo 系 launch では `use_sim_time=true` を使います。
-- `gazebo_bringup.launch.py` は `gui` と `physics` を受け取ります。`gui:=false` で GUI を無効化し、`physics:=ode` などを切り替えられます。
-- `gazebo_nav.launch.py` は `gui`、`verbose`、`wall`、`map` を受け取ります。`wall` は空文字でも起動できますが、壁モデルを使う場合は STL 名を指定してください。
-- `gazebo_slam.launch.py` は `gui` と `wall` を受け取ります。
-
-##### 空のワールドを起動する
-
-床とロボットモデルのみ存在するベースワールドです。他プログラムと連携する際に利用することを想定した launch ファイルです。
-
-1. 空のワールドを起動します。
-
-   ```bash
-   ros2 launch mecanumrover3_gazebo gazebo_bringup.launch.py rover:=mecanum3
-   ```
-
-2. 壁をシミュレータ内にインポートします。`wall:=Wall.stl` の部分は、`mecanumrover3_gazebo/models` 内にある STL ファイルに書き換えることで、壁としてシミュレータ内にインポートできます。
-
-   ```bash
-   ros2 launch mecanumrover3_gazebo spawn_wall.launch.py wall:=Wall.stl
-   ```
-
-3. ローバーをマウスで遠隔操作するには、新しいターミナルで以下のコマンドを使用して遠隔操作ノードを起動します。
-
-   ```bash
-   ros2 launch mecanumrover3_bringup mouse_teleop.launch.py
-   ```
-
-##### gazeboでSLAMする
-
-Gazebo 内のワールドの地図データを作成できます。
-
-1. Gazebo server と SLAM ノードを起動します。
-
-   ```bash
-   ros2 launch mecanumrover3_gazebo gazebo_slam.launch.py rover:=mecanum3 wall:=Wall.stl
-   ```
-
-2. ローバーをマウスで遠隔操作するには、新しいターミナルで以下のコマンドを使用して遠隔操作ノードを起動します。
-
-   ```bash
-   ros2 launch mecanumrover3_bringup mouse_teleop.launch.py
-   ```
-
-3. 下記のコマンドで地図を `mecanumrover3_ros2/mecanumrover3_gazebo/maps/` フォルダ内に保存します。
-
-   ```bash
-   cd "$HOME/ros2_ws/src/mecanumrover3_ros2"
-   ros2 run nav2_map_server map_saver_cli -f mecanumrover3_gazebo/maps/YOUR_MAP_NAME
-   ```
-
-##### gazeboでナビゲーションする
-
-使用する地図は `map:=` 引数で指定してください。launch ファイルの編集は不要です。`map:=` には YAML のフルパスを指定します。
-
-```bash
-cd "$HOME/ros2_ws/src/mecanumrover3_ros2"
-ros2 launch mecanumrover3_gazebo gazebo_nav.launch.py rover:=mecanum3 wall:=Wall.stl map:=mecanumrover3_gazebo/maps/YOUR_MAP_NAME.yaml
-```
-
-- `gazebo_nav.launch.py` は `use_sim_time:=true` がデフォルトです。
-- ナビゲーションを行う場合、移動命令の `rover_twist` トピックが競合しないように、`rover_twist` を publish するノードは起動しないでください。
+| パッケージ | 用途 |
+| --- | --- |
+| `mecanumrover3_bringup` | 実機の基本起動、オドメトリー変換、遠隔操作 |
+| `mecanumrover_description` | ロボットモデル |
+| `mecanumrover3_navigation` | SLAM・Nav2の設定とlaunch |
+| `mecanumrover3` | メタパッケージ |
 
 ## ライセンス
 
-このパッケージは Apache 2.0 ライセンスの下で提供されています。詳細については、[LICENSE](./LICENSE) ファイルを参照してください。
-
-## 貢献
-
-バグの報告や機能の提案など、このパッケージへの貢献は大歓迎です。プルリクエストやイシューを使用して issue をご利用ください。
+[Apache License 2.0](./LICENSE)
