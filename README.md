@@ -70,7 +70,7 @@ ros2_ws/src
    source /opt/ros/humble/setup.bash
    mkdir -p "$HOME/ros2_ws/src"
    cd "$HOME/ros2_ws/src"
-   git clone https://github.com/vstoneofficial/mecanumrover3_ros2.git --recurse-submodules
+   git clone -b humble https://github.com/vstoneofficial/mecanumrover3_ros2.git --recurse-submodules
    git clone https://github.com/vstoneofficial/vs_rover_options_description.git
    sudo apt update
    sudo xargs -a mecanumrover3_ros2/packages.txt apt install -y
